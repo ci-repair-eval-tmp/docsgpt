@@ -105,21 +105,13 @@ class AnswerResource(Resource, BaseAnswerResource):
             )
             stream_result = self.process_response_stream(stream)
 
-            if len(stream_result) == 7:
-                (
-                    conversation_id,
-                    response,
-                    sources,
-                    tool_calls,
-                    thought,
-                    error,
-                    structured_info,
-                ) = stream_result
-            else:
-                conversation_id, response, sources, tool_calls, thought, error = (
-                    stream_result
-                )
-                structured_info = None
+            conversation_id, response, sources, tool_calls, thought = (
+                stream_result[:5]
+            )
+            error = stream_result[5] if len(stream_result) > 5 else None
+            structured_info = (
+                stream_result[6] if len(stream_result) > 6 else None
+            )
 
             if error:
                 return make_response({"error": error}, 400)
