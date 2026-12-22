@@ -17,3 +17,10 @@ def init_answer_routes():
 
 
 init_answer_routes()
+
+# Backwards compatibility: keep the old ``from
+# application.api.answer.routes import answer`` path returning the
+# Blueprint rather than the answer route submodule.
+from application.api.answer import routes  # noqa: E402
+
+routes.answer = answer
