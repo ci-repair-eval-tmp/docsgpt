@@ -21,8 +21,8 @@ class BaseAgent(ABC):
         self,
         endpoint: str,
         llm_name: str,
-        model_id: str,
-        api_key: str,
+        model_id: Optional[str] = None,
+        api_key: Optional[str] = None,
         user_api_key: Optional[str] = None,
         prompt: str = "",
         chat_history: Optional[List[Dict]] = None,
@@ -34,10 +34,17 @@ class BaseAgent(ABC):
         token_limit: Optional[int] = settings.DEFAULT_AGENT_LIMITS["token_limit"],
         limited_request_mode: Optional[bool] = False,
         request_limit: Optional[int] = settings.DEFAULT_AGENT_LIMITS["request_limit"],
+        gpt_model: Optional[str] = None,
     ):
+        # ``gpt_model`` is kept as a backwards-compatible keyword for callers
+        # that have not yet migrated to the standardized ``model_id`` name.
+        if model_id is None:
+            model_id = gpt_model
+
         self.endpoint = endpoint
         self.llm_name = llm_name
         self.model_id = model_id
+        self.gpt_model = model_id
         self.api_key = api_key
         self.user_api_key = user_api_key
         self.prompt = prompt
