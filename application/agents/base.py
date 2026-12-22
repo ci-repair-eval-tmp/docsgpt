@@ -21,8 +21,8 @@ class BaseAgent(ABC):
         self,
         endpoint: str,
         llm_name: str,
-        model_id: str,
-        api_key: str,
+        model_id: Optional[str] = None,
+        api_key: Optional[str] = None,
         user_api_key: Optional[str] = None,
         prompt: str = "",
         chat_history: Optional[List[Dict]] = None,
@@ -34,10 +34,21 @@ class BaseAgent(ABC):
         token_limit: Optional[int] = settings.DEFAULT_AGENT_LIMITS["token_limit"],
         limited_request_mode: Optional[bool] = False,
         request_limit: Optional[int] = settings.DEFAULT_AGENT_LIMITS["request_limit"],
+        gpt_model: Optional[str] = None,
     ):
+        if model_id is None:
+            model_id = gpt_model
+        if model_id is None:
+            raise TypeError(
+                "BaseAgent.__init__() missing required argument: 'model_id'"
+            )
+
         self.endpoint = endpoint
         self.llm_name = llm_name
         self.model_id = model_id
+        if gpt_model is not None:
+            # Keep the legacy attribute available for callers that still use it.
+            self.gpt_model = model_id
         self.api_key = api_key
         self.user_api_key = user_api_key
         self.prompt = prompt
