@@ -1,5 +1,3 @@
-from anthropic import AI_PROMPT, Anthropic, HUMAN_PROMPT
-
 from application.core.settings import settings
 from application.llm.base import BaseLLM
 
@@ -7,6 +5,9 @@ from application.llm.base import BaseLLM
 class AnthropicLLM(BaseLLM):
 
     def __init__(self, api_key=None, user_api_key=None, *args, **kwargs):
+        # Import lazily so the SDK is only required when this provider is used and
+        # so tests/tools can install a stand-in ``anthropic`` module.
+        from anthropic import AI_PROMPT, Anthropic, HUMAN_PROMPT
 
         super().__init__(*args, **kwargs)
         self.api_key = api_key or settings.ANTHROPIC_API_KEY or settings.API_KEY
