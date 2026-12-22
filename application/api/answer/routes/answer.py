@@ -105,6 +105,7 @@ class AnswerResource(Resource, BaseAnswerResource):
             )
             stream_result = self.process_response_stream(stream)
 
+            structured_info = None
             if len(stream_result) == 7:
                 (
                     conversation_id,
@@ -115,11 +116,13 @@ class AnswerResource(Resource, BaseAnswerResource):
                     error,
                     structured_info,
                 ) = stream_result
-            else:
+            elif len(stream_result) == 6:
                 conversation_id, response, sources, tool_calls, thought, error = (
                     stream_result
                 )
-                structured_info = None
+            else:
+                conversation_id, response, sources, tool_calls, error = stream_result
+                thought = ""
 
             if error:
                 return make_response({"error": error}, 400)
