@@ -105,6 +105,11 @@ class AnswerResource(Resource, BaseAnswerResource):
             )
             stream_result = self.process_response_stream(stream)
 
+            # Error/unexpected-end paths return a 5-tuple ending with the error.
+            # Normalize it to the regular (..., thought, error) shape.
+            if len(stream_result) == 5:
+                stream_result = (*stream_result[:4], "", stream_result[4])
+
             if len(stream_result) == 7:
                 (
                     conversation_id,
