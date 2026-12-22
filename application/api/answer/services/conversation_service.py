@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from application.core.model_utils import accept_legacy_gpt_model
 from application.core.mongo_db import MongoDB
 
 from application.core.settings import settings
@@ -43,6 +44,7 @@ class ConversationService:
             logger.error(f"Error fetching conversation: {str(e)}", exc_info=True)
             return None
 
+    @accept_legacy_gpt_model
     def save_conversation(
         self,
         conversation_id: Optional[str],

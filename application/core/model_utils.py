@@ -1,6 +1,29 @@
-from typing import Any, Dict, Optional
+from functools import wraps
+from typing import Any, Callable, Dict, Optional, TypeVar
 
 from application.core.model_settings import ModelRegistry
+
+
+F = TypeVar("F", bound=Callable[..., Any])
+
+
+def accept_legacy_gpt_model(func: F) -> F:
+    """Accept the pre-refactor ``gpt_model`` keyword as an alias for ``model_id``.
+
+    The model identifier parameter was standardized on ``model_id``. This
+    decorator keeps existing callers that still use ``gpt_model`` working while
+    the public API is migrated.
+    """
+
+    @wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        if "gpt_model" in kwargs:
+            gpt_model = kwargs.pop("gpt_model")
+            if kwargs.get("model_id") is None:
+                kwargs["model_id"] = gpt_model
+        return func(*args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
 
 
 def get_api_key_for_provider(provider: str) -> Optional[str]:

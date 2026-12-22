@@ -7,6 +7,7 @@ from bson.objectid import ObjectId
 
 from application.agents.tools.tool_action_parser import ToolActionParser
 from application.agents.tools.tool_manager import ToolManager
+from application.core.model_utils import accept_legacy_gpt_model
 from application.core.mongo_db import MongoDB
 from application.core.settings import settings
 from application.llm.handlers.handler_creator import LLMHandlerCreator
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 class BaseAgent(ABC):
+    @accept_legacy_gpt_model
     def __init__(
         self,
         endpoint: str,
@@ -38,6 +40,8 @@ class BaseAgent(ABC):
         self.endpoint = endpoint
         self.llm_name = llm_name
         self.model_id = model_id
+        # Backwards-compatible alias for callers still using the old name.
+        self.gpt_model = model_id
         self.api_key = api_key
         self.user_api_key = user_api_key
         self.prompt = prompt
