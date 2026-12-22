@@ -52,16 +52,23 @@ class ConversationService:
         sources: List[Dict[str, Any]],
         tool_calls: List[Dict[str, Any]],
         llm: Any,
-        model_id: str,
-        decoded_token: Dict[str, Any],
+        model_id: Optional[str] = None,
+        decoded_token: Optional[Dict[str, Any]] = None,
         index: Optional[int] = None,
         api_key: Optional[str] = None,
         agent_id: Optional[str] = None,
         is_shared_usage: bool = False,
         shared_token: Optional[str] = None,
         attachment_ids: Optional[List[str]] = None,
+        gpt_model: Optional[str] = None,
     ) -> str:
         """Save or update a conversation in the database"""
+        # ``gpt_model`` is the legacy name of ``model_id``. Keep accepting it so
+        # that existing callers using the old keyword keep working while the
+        # rest of the codebase standardizes on ``model_id``.
+        if model_id is None:
+            model_id = gpt_model
+        decoded_token = decoded_token or {}
         user_id = decoded_token.get("sub")
         if not user_id:
             raise ValueError("User ID not found in token")

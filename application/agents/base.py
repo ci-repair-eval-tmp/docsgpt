@@ -21,8 +21,8 @@ class BaseAgent(ABC):
         self,
         endpoint: str,
         llm_name: str,
-        model_id: str,
-        api_key: str,
+        model_id: Optional[str] = None,
+        api_key: Optional[str] = None,
         user_api_key: Optional[str] = None,
         prompt: str = "",
         chat_history: Optional[List[Dict]] = None,
@@ -34,7 +34,14 @@ class BaseAgent(ABC):
         token_limit: Optional[int] = settings.DEFAULT_AGENT_LIMITS["token_limit"],
         limited_request_mode: Optional[bool] = False,
         request_limit: Optional[int] = settings.DEFAULT_AGENT_LIMITS["request_limit"],
+        gpt_model: Optional[str] = None,
     ):
+        # ``gpt_model`` is the legacy name of ``model_id``. Keep accepting it so
+        # that existing callers using the old keyword keep working while the
+        # rest of the codebase standardizes on ``model_id``.
+        if model_id is None:
+            model_id = gpt_model
+
         self.endpoint = endpoint
         self.llm_name = llm_name
         self.model_id = model_id
@@ -64,6 +71,19 @@ class BaseAgent(ABC):
         self.token_limit = token_limit
         self.limited_request_mode = limited_request_mode
         self.request_limit = request_limit
+
+    @property
+    def gpt_model(self) -> Optional[str]:
+        """Deprecated alias for :attr:`model_id`.
+
+        Kept for backwards compatibility with callers that still read the
+        legacy ``gpt_model`` attribute.
+        """
+        return self.model_id
+
+    @gpt_model.setter
+    def gpt_model(self, value: Optional[str]) -> None:
+        self.model_id = value
 
     @log_activity()
     def gen(

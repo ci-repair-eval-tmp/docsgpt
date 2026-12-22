@@ -35,6 +35,15 @@ class BaseAnswerResource:
         self.default_model_id = get_default_model_id()
         self.conversation_service = ConversationService()
 
+    @property
+    def gpt_model(self) -> Optional[str]:
+        """Deprecated alias for :attr:`default_model_id`.
+
+        Kept for backwards compatibility with callers that still read the
+        legacy ``gpt_model`` attribute.
+        """
+        return self.default_model_id
+
     def validate_request(
         self, data: Dict[str, Any], require_conversation_id: bool = False
     ) -> Optional[Response]:
