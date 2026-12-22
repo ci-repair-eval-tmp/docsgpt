@@ -162,7 +162,6 @@ class BaseAnswerResource:
         Args:
             question: The user's question
             agent: The agent instance
-            retriever: The retriever instance
             conversation_id: Existing conversation ID
             user_api_key: User's API key if any
             decoded_token: Decoded JWT token
@@ -173,7 +172,6 @@ class BaseAnswerResource:
             agent_id: ID of agent used
             is_shared_usage: Flag for shared agent usage
             shared_token: Token for shared agent
-            retrieved_docs: Pre-fetched documents for sources (optional)
 
         Yields:
             Server-sent event strings
