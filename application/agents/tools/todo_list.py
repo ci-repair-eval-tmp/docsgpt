@@ -13,6 +13,9 @@ class TodoListTool(Tool):
     Manages todo items for users. Supports creating, viewing, updating, and deleting todos.
     """
 
+    # Fields that callers are allowed to update on a todo.
+    _UPDATABLE_FIELDS = ("title", "description", "status")
+
     def __init__(self, tool_config: Optional[Dict[str, Any]] = None, user_id: Optional[str] = None) -> None:
         """Initialize the tool.
 
@@ -41,52 +44,70 @@ class TodoListTool(Tool):
     # -----------------------------
     # Action implementations
     # -----------------------------
-    def execute_action(self, action_name: str, **kwargs: Any) -> str:
+    def execute_action(self, action_name: str, **kwargs: Any) -> Dict[str, Any]:
         """Execute an action by name.
+
+        Action names may either be the bare action ("create") or prefixed with
+        the tool name ("todo_create").  The latter is what is advertised in the
+        action metadata and what agents are expected to call.
 
         Args:
             action_name: One of list, create, get, update, complete, delete.
             **kwargs: Parameters for the action.
 
         Returns:
-            A human-readable string result.
+            A dictionary containing an HTTP-like ``status_code`` and the result
+            of the action.
         """
         if not self.user_id:
-            return "Error: TodoListTool requires a valid user_id."
+            return self._error(401, "Error: TodoListTool requires a valid user_id.")
 
-        if action_name == "list":
+        action = self._normalize_action_name(action_name)
+
+        if action == "list":
             return self._list()
 
-        if action_name == "create":
-            return self._create(kwargs.get("title", ""))
-
-        if action_name == "get":
-            return self._get(kwargs.get("todo_id"))
-
-        if action_name == "update":
-            return self._update(
-                kwargs.get("todo_id"),
-                kwargs.get("title", "")
+        if action == "create":
+            return self._create(
+                kwargs.get("title", ""),
+                kwargs.get("description", ""),
             )
 
-        if action_name == "complete":
+        if action == "get":
+            return self._get(kwargs.get("todo_id"))
+
+        if action == "update":
+            # ``updates`` is the documented shape.  Accepting title/description/
+            # status directly keeps the tool usable by older callers too.
+            direct_updates = {
+                field: kwargs[field]
+                for field in self._UPDATABLE_FIELDS
+                if field in kwargs
+            }
+            return self._update(
+                kwargs.get("todo_id"),
+                updates=kwargs.get("updates"),
+                direct_updates=direct_updates,
+            )
+
+        if action == "complete":
             return self._complete(kwargs.get("todo_id"))
 
-        if action_name == "delete":
+        if action == "delete":
             return self._delete(kwargs.get("todo_id"))
 
-        return f"Unknown action: {action_name}"
+        return self._error(400, f"Unknown action: {action_name}")
 
     def get_actions_metadata(self) -> List[Dict[str, Any]]:
         """Return JSON metadata describing supported actions for tool schemas."""
         return [
             {
-                "name": "list",
+                "name": "todo_list",
                 "description": "List all todos for the user.",
                 "parameters": {"type": "object", "properties": {}},
             },
             {
-                "name": "create",
+                "name": "todo_create",
                 "description": "Create a new todo item.",
                 "parameters": {
                     "type": "object",
@@ -94,13 +115,17 @@ class TodoListTool(Tool):
                         "title": {
                             "type": "string",
                             "description": "Title of the todo item."
+                        },
+                        "description": {
+                            "type": "string",
+                            "description": "Optional detailed description of the todo item."
                         }
                     },
                     "required": ["title"],
                 },
             },
             {
-                "name": "get",
+                "name": "todo_get",
                 "description": "Get a specific todo by ID.",
                 "parameters": {
                     "type": "object",
@@ -114,8 +139,8 @@ class TodoListTool(Tool):
                 },
             },
             {
-                "name": "update",
-                "description": "Update a todo's title by ID.",
+                "name": "todo_update",
+                "description": "Update a todo's title, description, or status by ID.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -123,16 +148,28 @@ class TodoListTool(Tool):
                             "type": "integer",
                             "description": "The ID of the todo to update."
                         },
+                        "updates": {
+                            "type": "object",
+                            "description": "Fields to update (title, description, status)."
+                        },
                         "title": {
                             "type": "string",
                             "description": "The new title for the todo."
+                        },
+                        "description": {
+                            "type": "string",
+                            "description": "The new description for the todo."
+                        },
+                        "status": {
+                            "type": "string",
+                            "description": "The new status for the todo."
                         }
                     },
-                    "required": ["todo_id", "title"],
+                    "required": ["todo_id"],
                 },
             },
             {
-                "name": "complete",
+                "name": "todo_complete",
                 "description": "Mark a todo as completed.",
                 "parameters": {
                     "type": "object",
@@ -146,7 +183,7 @@ class TodoListTool(Tool):
                 },
             },
             {
-                "name": "delete",
+                "name": "todo_delete",
                 "description": "Delete a specific todo by ID.",
                 "parameters": {
                     "type": "object",
@@ -168,9 +205,35 @@ class TodoListTool(Tool):
     # -----------------------------
     # Internal helpers
     # -----------------------------
+    def _normalize_action_name(self, action_name: str) -> str:
+        """Accept both bare and tool-prefixed action names."""
+        action = (action_name or "").strip()
+        if action.startswith("todo_list."):
+            action = action[len("todo_list."):]
+        if action.startswith("todo_"):
+            action = action[len("todo_"):]
+        return action
+
+    def _error(self, status_code: int, message: str) -> Dict[str, Any]:
+        return {"status_code": status_code, "message": message, "error": message}
+
+    def _serialize_todo(self, doc: Dict[str, Any]) -> Dict[str, Any]:
+        """Return a JSON-friendly representation of a stored todo."""
+        return {
+            "todo_id": doc.get("todo_id"),
+            "title": doc.get("title", ""),
+            "description": doc.get("description", ""),
+            "status": doc.get("status", "open"),
+            "created_at": doc.get("created_at"),
+            "updated_at": doc.get("updated_at"),
+        }
+
     def _coerce_todo_id(self, value: Optional[Any]) -> Optional[int]:
         """Convert todo identifiers to sequential integers."""
         if value is None:
+            return None
+
+        if isinstance(value, bool):
             return None
 
         if isinstance(value, int):
@@ -190,10 +253,9 @@ class TodoListTool(Tool):
         Returns a simple integer (1, 2, 3, ...) scoped to this user/tool.
         With 5-10 todos max, scanning is negligible.
         """
-        # Find all todos for this user/tool and get their IDs
+        # Find all todos for this user/tool and get their IDs.
         todos = list(self.collection.find(
-            {"user_id": self.user_id, "tool_id": self.tool_id},
-            {"todo_id": 1}
+            {"user_id": self.user_id, "tool_id": self.tool_id}
         ))
 
         # Find the maximum todo_id
@@ -205,30 +267,27 @@ class TodoListTool(Tool):
 
         return max_id + 1
 
-    def _list(self) -> str:
+    def _list(self) -> Dict[str, Any]:
         """List all todos for the user."""
         cursor = self.collection.find({"user_id": self.user_id, "tool_id": self.tool_id})
-        todos = list(cursor)
+        todos = [self._serialize_todo(doc) for doc in cursor]
 
-        if not todos:
-            return "No todos found."
+        return {
+            "status_code": 200,
+            "message": f"Found {len(todos)} todo(s).",
+            "todos": todos,
+        }
 
-        result_lines = ["Todos:"]
-        for doc in todos:
-            todo_id = doc.get("todo_id")
-            title = doc.get("title", "Untitled")
-            status = doc.get("status", "open")
-
-            line = f"[{todo_id}] {title} ({status})"
-            result_lines.append(line)
-
-        return "\n".join(result_lines)
-
-    def _create(self, title: str) -> str:
+    def _create(self, title: str, description: str = "") -> Dict[str, Any]:
         """Create a new todo item."""
         title = (title or "").strip()
         if not title:
-            return "Error: Title is required."
+            return self._error(400, "Error: Title is required.")
+
+        if description is None:
+            description = ""
+        elif not isinstance(description, str):
+            description = str(description)
 
         now = datetime.now()
         todo_id = self._get_next_todo_id()
@@ -238,18 +297,24 @@ class TodoListTool(Tool):
             "user_id": self.user_id,
             "tool_id": self.tool_id,
             "title": title,
+            "description": description,
             "status": "open",
             "created_at": now,
             "updated_at": now,
         }
         self.collection.insert_one(doc)
-        return f"Todo created with ID {todo_id}: {title}"
+        return {
+            "status_code": 201,
+            "message": f"Todo created with ID {todo_id}: {title}",
+            "todo_id": todo_id,
+            "todo": self._serialize_todo(doc),
+        }
 
-    def _get(self, todo_id: Optional[Any]) -> str:
+    def _get(self, todo_id: Optional[Any]) -> Dict[str, Any]:
         """Get a specific todo by ID."""
         parsed_todo_id = self._coerce_todo_id(todo_id)
         if parsed_todo_id is None:
-            return "Error: todo_id must be a positive integer."
+            return self._error(400, "Error: todo_id must be a positive integer.")
 
         doc = self.collection.find_one({
             "user_id": self.user_id,
@@ -258,56 +323,99 @@ class TodoListTool(Tool):
         })
 
         if not doc:
-            return f"Error: Todo with ID {parsed_todo_id} not found."
+            return self._error(404, f"Error: Todo with ID {parsed_todo_id} not found.")
 
-        title = doc.get("title", "Untitled")
-        status = doc.get("status", "open")
+        return {
+            "status_code": 200,
+            "message": f"Todo with ID {parsed_todo_id} retrieved.",
+            "todo": self._serialize_todo(doc),
+        }
 
-        result = f"Todo [{parsed_todo_id}]:\nTitle: {title}\nStatus: {status}"
-
-        return result
-
-    def _update(self, todo_id: Optional[Any], title: str) -> str:
-        """Update a todo's title by ID."""
+    def _update(
+        self,
+        todo_id: Optional[Any],
+        updates: Optional[Dict[str, Any]] = None,
+        direct_updates: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Update fields on a todo by ID."""
         parsed_todo_id = self._coerce_todo_id(todo_id)
         if parsed_todo_id is None:
-            return "Error: todo_id must be a positive integer."
+            return self._error(400, "Error: todo_id must be a positive integer.")
 
-        title = (title or "").strip()
-        if not title:
-            return "Error: Title is required."
+        if updates is None:
+            updates = {}
+        if not isinstance(updates, dict):
+            return self._error(400, "Error: updates must be an object.")
+
+        requested_updates: Dict[str, Any] = {}
+        for field in self._UPDATABLE_FIELDS:
+            if field in updates:
+                requested_updates[field] = updates[field]
+        for field, value in (direct_updates or {}).items():
+            if field in self._UPDATABLE_FIELDS:
+                requested_updates[field] = value
+
+        if not requested_updates:
+            return self._error(
+                400,
+                "Error: no updatable fields supplied (title, description, status).",
+            )
+
+        if "title" in requested_updates:
+            title = (requested_updates["title"] or "").strip()
+            if not title:
+                return self._error(400, "Error: Title is required.")
+            requested_updates["title"] = title
+
+        requested_updates["updated_at"] = datetime.now()
 
         result = self.collection.update_one(
             {"user_id": self.user_id, "tool_id": self.tool_id, "todo_id": parsed_todo_id},
-            {"$set": {"title": title, "updated_at": datetime.now()}}
+            {"$set": requested_updates}
         )
 
-        if result.matched_count == 0:
-            return f"Error: Todo with ID {parsed_todo_id} not found."
+        if getattr(result, "matched_count", 0) == 0:
+            return self._error(404, f"Error: Todo with ID {parsed_todo_id} not found.")
 
-        return f"Todo {parsed_todo_id} updated to: {title}"
+        response: Dict[str, Any] = {
+            "status_code": 200,
+            "message": f"Todo {parsed_todo_id} updated.",
+            "todo_id": parsed_todo_id,
+        }
+        doc = self.collection.find_one({
+            "user_id": self.user_id,
+            "tool_id": self.tool_id,
+            "todo_id": parsed_todo_id,
+        })
+        if doc:
+            response["todo"] = self._serialize_todo(doc)
+        return response
 
-    def _complete(self, todo_id: Optional[Any]) -> str:
+    def _complete(self, todo_id: Optional[Any]) -> Dict[str, Any]:
         """Mark a todo as completed."""
         parsed_todo_id = self._coerce_todo_id(todo_id)
         if parsed_todo_id is None:
-            return "Error: todo_id must be a positive integer."
+            return self._error(400, "Error: todo_id must be a positive integer.")
 
         result = self.collection.update_one(
             {"user_id": self.user_id, "tool_id": self.tool_id, "todo_id": parsed_todo_id},
             {"$set": {"status": "completed", "updated_at": datetime.now()}}
         )
 
-        if result.matched_count == 0:
-            return f"Error: Todo with ID {parsed_todo_id} not found."
+        if getattr(result, "matched_count", 0) == 0:
+            return self._error(404, f"Error: Todo with ID {parsed_todo_id} not found.")
 
-        return f"Todo {parsed_todo_id} marked as completed."
+        return {
+            "status_code": 200,
+            "message": f"Todo {parsed_todo_id} marked as completed.",
+            "todo_id": parsed_todo_id,
+        }
 
-    def _delete(self, todo_id: Optional[Any]) -> str:
+    def _delete(self, todo_id: Optional[Any]) -> Dict[str, Any]:
         """Delete a specific todo by ID."""
         parsed_todo_id = self._coerce_todo_id(todo_id)
         if parsed_todo_id is None:
-            return "Error: todo_id must be a positive integer."
+            return self._error(400, "Error: todo_id must be a positive integer.")
 
         result = self.collection.delete_one({
             "user_id": self.user_id,
@@ -315,7 +423,11 @@ class TodoListTool(Tool):
             "todo_id": parsed_todo_id
         })
 
-        if result.deleted_count == 0:
-            return f"Error: Todo with ID {parsed_todo_id} not found."
+        if getattr(result, "deleted_count", 0) == 0:
+            return self._error(404, f"Error: Todo with ID {parsed_todo_id} not found.")
 
-        return f"Todo {parsed_todo_id} deleted."
+        return {
+            "status_code": 200,
+            "message": f"Todo {parsed_todo_id} deleted.",
+            "todo_id": parsed_todo_id,
+        }
