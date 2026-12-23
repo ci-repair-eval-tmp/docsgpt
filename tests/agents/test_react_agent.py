@@ -255,7 +255,7 @@ class TestReActAgentFinalAnswer:
     ):
         mock_llm.gen_stream = Mock(return_value=iter([]))
 
-        agent = ReActAgent(**agent_base_params)
+        agent = ReActAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         agent.observations = ["A" * 15000]
 
         list(agent._synthesis_phase("Query", log_context))
@@ -277,7 +277,7 @@ class TestReActAgentFinalAnswer:
     ):
         mock_llm.gen_stream = Mock(return_value=iter([]))
 
-        agent = ReActAgent(**agent_base_params)
+        agent = ReActAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         agent.observations = ["Obs"]
         list(agent._synthesis_phase("Query", log_context))
 
@@ -310,7 +310,7 @@ class TestReActAgentGenInner:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ReActAgent(**agent_base_params)
+        agent = ReActAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         agent.plan = "Old plan"
         agent.observations = ["Old obs"]
 
@@ -350,7 +350,7 @@ class TestReActAgentGenInner:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ReActAgent(**agent_base_params)
+        agent = ReActAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         results = list(agent._gen_inner("Test query", log_context))
 
         assert any("answer" in r for r in results)
@@ -383,7 +383,7 @@ class TestReActAgentGenInner:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ReActAgent(**agent_base_params)
+        agent = ReActAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
 
         results = list(agent._gen_inner("Test query", log_context))
 
@@ -409,7 +409,7 @@ class TestReActAgentGenInner:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ReActAgent(**agent_base_params)
+        agent = ReActAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         results = list(agent._gen_inner("Test query", log_context))
 
         sources = [r for r in results if "sources" in r]
@@ -434,7 +434,7 @@ class TestReActAgentGenInner:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ReActAgent(**agent_base_params)
+        agent = ReActAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         agent.tool_calls = [{"tool": "test", "result": "A" * 100}]
 
         results = list(agent._gen_inner("Test query", log_context))
@@ -462,7 +462,7 @@ class TestReActAgentGenInner:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ReActAgent(**agent_base_params)
+        agent = ReActAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         list(agent._gen_inner("Test query", log_context))
 
         assert len(agent.observations) > 0
@@ -506,7 +506,7 @@ class TestReActAgentIntegration:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ReActAgent(**agent_base_params)
+        agent = ReActAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         results = list(agent._gen_inner("Complex query", log_context))
 
         assert len(results) > 0

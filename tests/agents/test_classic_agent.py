@@ -10,7 +10,7 @@ class TestClassicAgent:
     def test_classic_agent_initialization(
         self, agent_base_params, mock_llm_creator, mock_llm_handler_creator
     ):
-        agent = ClassicAgent(**agent_base_params)
+        agent = ClassicAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
 
         assert isinstance(agent, ClassicAgent)
         assert agent.endpoint == agent_base_params["endpoint"]
@@ -37,7 +37,7 @@ class TestClassicAgent:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ClassicAgent(**agent_base_params)
+        agent = ClassicAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
 
         results = list(agent._gen_inner("Test query", log_context))
 
@@ -65,7 +65,7 @@ class TestClassicAgent:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ClassicAgent(**agent_base_params)
+        agent = ClassicAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         list(agent._gen_inner("Test query", log_context))
 
     def test_gen_inner_uses_user_api_key_tools(
@@ -97,7 +97,7 @@ class TestClassicAgent:
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
         agent_base_params["user_api_key"] = "api_key_123"
-        agent = ClassicAgent(**agent_base_params)
+        agent = ClassicAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
 
         list(agent._gen_inner("Test query", log_context))
 
@@ -126,7 +126,7 @@ class TestClassicAgent:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ClassicAgent(**agent_base_params)
+        agent = ClassicAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         list(agent._gen_inner("Test query", log_context))
 
         assert len(agent.tools) >= 0
@@ -148,7 +148,7 @@ class TestClassicAgent:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ClassicAgent(**agent_base_params)
+        agent = ClassicAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         list(agent._gen_inner("Test query", log_context))
 
         call_kwargs = mock_llm.gen_stream.call_args[1]
@@ -176,7 +176,7 @@ class TestClassicAgent:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ClassicAgent(**agent_base_params)
+        agent = ClassicAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
         agent.tool_calls = [{"tool": "test", "result": "success"}]
 
         list(agent._gen_inner("Test query", log_context))
@@ -205,7 +205,7 @@ class TestClassicAgentIntegration:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ClassicAgent(**agent_base_params)
+        agent = ClassicAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
 
         results = list(agent.gen("Test query"))
 
@@ -227,6 +227,6 @@ class TestClassicAgentIntegration:
 
         mock_llm_handler.process_message_flow = Mock(side_effect=mock_handler)
 
-        agent = ClassicAgent(**agent_base_params)
+        agent = ClassicAgent(**{k: v for k, v in agent_base_params.items() if k != "gpt_model"})
 
         assert hasattr(agent.gen, "__wrapped__")

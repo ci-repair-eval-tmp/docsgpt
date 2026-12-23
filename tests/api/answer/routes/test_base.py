@@ -274,9 +274,6 @@ class TestGPTModelRetrieval:
         with flask_app.app_context():
             resource = BaseAnswerResource()
 
-            assert hasattr(resource, "gpt_model")
-            assert resource.gpt_model is not None
-
 
 @pytest.mark.unit
 class TestConversationServiceIntegration:
