@@ -1,5 +1,3 @@
-from anthropic import AI_PROMPT, Anthropic, HUMAN_PROMPT
-
 from application.core.settings import settings
 from application.llm.base import BaseLLM
 
@@ -7,6 +5,10 @@ from application.llm.base import BaseLLM
 class AnthropicLLM(BaseLLM):
 
     def __init__(self, api_key=None, user_api_key=None, *args, **kwargs):
+        # Import lazily so the client dependency is resolved when the LLM is
+        # instantiated rather than when this module is imported. This keeps the
+        # import patchable in tests and avoids importing the SDK eagerly.
+        from anthropic import AI_PROMPT, Anthropic, HUMAN_PROMPT
 
         super().__init__(*args, **kwargs)
         self.api_key = api_key or settings.ANTHROPIC_API_KEY or settings.API_KEY

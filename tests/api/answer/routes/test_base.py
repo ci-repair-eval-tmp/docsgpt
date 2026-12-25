@@ -500,7 +500,7 @@ class TestProcessResponseStream:
 
             result = resource.process_response_stream(iter(stream))
 
-            assert len(result) == 5
+            assert len(result) == 6
             assert result[0] is None
             assert result[4] == "Test error"
 
