@@ -76,11 +76,11 @@ def todo_tool(monkeypatch) -> TodoListTool:
 
 
 def test_create_and_get(todo_tool: TodoListTool):
-    res = todo_tool.execute_action("todo_create", title="Write tests", description="Write pytest cases")
+    res = json.loads(todo_tool.execute_action("todo_create", title="Write tests", description="Write pytest cases"))
     assert res["status_code"] == 201
     todo_id = res["todo_id"]
 
-    get_res = todo_tool.execute_action("todo_get", todo_id=todo_id)
+    get_res = json.loads(todo_tool.execute_action("todo_get", todo_id=todo_id))
     assert get_res["status_code"] == 200
     assert get_res["todo"]["title"] == "Write tests"
     assert get_res["todo"]["description"] == "Write pytest cases"
@@ -90,7 +90,7 @@ def test_get_all_todos(todo_tool: TodoListTool):
     todo_tool.execute_action("todo_create", title="Task 1")
     todo_tool.execute_action("todo_create", title="Task 2")
 
-    list_res = todo_tool.execute_action("todo_list")
+    list_res = json.loads(todo_tool.execute_action("todo_list"))
     assert list_res["status_code"] == 200
     titles = [todo["title"] for todo in list_res["todos"]]
     assert "Task 1" in titles
@@ -98,25 +98,25 @@ def test_get_all_todos(todo_tool: TodoListTool):
 
 
 def test_update_todo(todo_tool: TodoListTool):
-    create_res = todo_tool.execute_action("todo_create", title="Initial Title")
+    create_res = json.loads(todo_tool.execute_action("todo_create", title="Initial Title"))
     todo_id = create_res["todo_id"]
 
-    update_res = todo_tool.execute_action("todo_update", todo_id=todo_id, updates={"title": "Updated Title", "status": "done"})
+    update_res = json.loads(todo_tool.execute_action("todo_update", todo_id=todo_id, updates={"title": "Updated Title", "status": "done"}))
     assert update_res["status_code"] == 200
 
-    get_res = todo_tool.execute_action("todo_get", todo_id=todo_id)
+    get_res = json.loads(todo_tool.execute_action("todo_get", todo_id=todo_id))
     assert get_res["todo"]["title"] == "Updated Title"
     assert get_res["todo"]["status"] == "done"
 
 
 def test_delete_todo(todo_tool: TodoListTool):
-    create_res = todo_tool.execute_action("todo_create", title="To Delete")
+    create_res = json.loads(todo_tool.execute_action("todo_create", title="To Delete"))
     todo_id = create_res["todo_id"]
 
-    delete_res = todo_tool.execute_action("todo_delete", todo_id=todo_id)
+    delete_res = json.loads(todo_tool.execute_action("todo_delete", todo_id=todo_id))
     assert delete_res["status_code"] == 200
 
-    get_res = todo_tool.execute_action("todo_get", todo_id=todo_id)
+    get_res = json.loads(todo_tool.execute_action("todo_get", todo_id=todo_id))
     assert get_res["status_code"] == 404
 
 
@@ -130,11 +130,11 @@ def test_isolation_and_default_tool_id(monkeypatch):
     tool1 = TodoListTool({"tool_id": "tool_1"}, user_id="u1")
     tool2 = TodoListTool({"tool_id": "tool_2"}, user_id="u1")
 
-    r1_create = tool1.execute_action("todo_create", title="from tool 1")
-    r2_create = tool2.execute_action("todo_create", title="from tool 2")
+    r1_create = json.loads(tool1.execute_action("todo_create", title="from tool 1"))
+    r2_create = json.loads(tool2.execute_action("todo_create", title="from tool 2"))
 
-    r1 = tool1.execute_action("todo_get", todo_id=r1_create["todo_id"])
-    r2 = tool2.execute_action("todo_get", todo_id=r2_create["todo_id"])
+    r1 = json.loads(tool1.execute_action("todo_get", todo_id=r1_create["todo_id"]))
+    r2 = json.loads(tool2.execute_action("todo_get", todo_id=r2_create["todo_id"]))
 
     assert r1["status_code"] == 200
     assert r1["todo"]["title"] == "from tool 1"
@@ -149,8 +149,8 @@ def test_isolation_and_default_tool_id(monkeypatch):
     assert t3.tool_id == "default_default_user"
     assert t4.tool_id == "default_default_user"
 
-    create_res = t3.execute_action("todo_create", title="shared default")
-    r = t4.execute_action("todo_get", todo_id=create_res["todo_id"])
+    create_res = json.loads(t3.execute_action("todo_create", title="shared default"))
+    r = json.loads(t4.execute_action("todo_get", todo_id=create_res["todo_id"]))
 
     assert r["status_code"] == 200
     assert r["todo"]["title"] == "shared default"
