@@ -10,7 +10,12 @@ from application.core.settings import settings
 def test_app_config():
     app = Flask(__name__)
     app.register_blueprint(user)
-    app.register_blueprint(answer)
+    from flask import Blueprint
+    answer_blueprint = next(
+        blueprint for blueprint in vars(answer).values()
+        if isinstance(blueprint, Blueprint)
+    )
+    app.register_blueprint(answer_blueprint)
     app.register_blueprint(internal)
     app.config["UPLOAD_FOLDER"] = "inputs"
     app.config["CELERY_BROKER_URL"] = settings.CELERY_BROKER_URL
