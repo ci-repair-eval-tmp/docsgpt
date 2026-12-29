@@ -1,6 +1,12 @@
+import re
+
 import pytest
+
 from application.agents.tools.todo_list import TodoListTool
 from application.core.settings import settings
+
+
+CREATED_ID_RE = re.compile(r"^Todo created with ID (\d+):")
 
 
 class FakeCursor(list):
@@ -37,13 +43,18 @@ class FakeCollection:
         key = (query.get("user_id"), query.get("tool_id"), int(query.get("todo_id")))
         return self.docs.get(key)
 
-    def find(self, query):
+    def find(self, query, projection=None):
         user_id = query.get("user_id")
         tool_id = query.get("tool_id")
-        filtered = [
-            doc for (uid, tid, _), doc in self.docs.items()
-            if uid == user_id and tid == tool_id
-        ]
+        filtered = []
+        for (uid, tid, _), doc in self.docs.items():
+            if uid != user_id or tid != tool_id:
+                continue
+            if projection:
+                doc = {name: doc[name] for name in projection if name in doc}
+            else:
+                doc = dict(doc)
+            filtered.append(doc)
         return FakeCursor(filtered)
 
     def update_one(self, query, update, upsert=False):
@@ -66,6 +77,13 @@ class FakeCollection:
         return type("res", (), {"deleted_count": 0})
 
 
+def _created_todo_id(result: str) -> int:
+    """Extract the sequential todo id from a successful create message."""
+    match = CREATED_ID_RE.search(result)
+    assert match is not None, f"create did not report a todo id: {result!r}"
+    return int(match.group(1))
+
+
 @pytest.fixture
 def todo_tool(monkeypatch) -> TodoListTool:
     """Provides a TodoListTool with a fake MongoDB backend."""
@@ -76,48 +94,54 @@ def todo_tool(monkeypatch) -> TodoListTool:
 
 
 def test_create_and_get(todo_tool: TodoListTool):
-    res = todo_tool.execute_action("todo_create", title="Write tests", description="Write pytest cases")
-    assert res["status_code"] == 201
-    todo_id = res["todo_id"]
+    res = todo_tool.execute_action("create", title="Write tests")
+    assert "Write tests" in res
+    todo_id = _created_todo_id(res)
 
-    get_res = todo_tool.execute_action("todo_get", todo_id=todo_id)
-    assert get_res["status_code"] == 200
-    assert get_res["todo"]["title"] == "Write tests"
-    assert get_res["todo"]["description"] == "Write pytest cases"
+    get_res = todo_tool.execute_action("get", todo_id=todo_id)
+    assert f"Todo [{todo_id}]" in get_res
+    assert "Title: Write tests" in get_res
+    assert "Status: open" in get_res
 
 
 def test_get_all_todos(todo_tool: TodoListTool):
-    todo_tool.execute_action("todo_create", title="Task 1")
-    todo_tool.execute_action("todo_create", title="Task 2")
+    first_id = _created_todo_id(todo_tool.execute_action("create", title="Task 1"))
+    second_id = _created_todo_id(todo_tool.execute_action("create", title="Task 2"))
 
-    list_res = todo_tool.execute_action("todo_list")
-    assert list_res["status_code"] == 200
-    titles = [todo["title"] for todo in list_res["todos"]]
-    assert "Task 1" in titles
-    assert "Task 2" in titles
+    list_res = todo_tool.execute_action("list")
+    assert list_res.startswith("Todos:")
+    assert f"[{first_id}] Task 1 (open)" in list_res
+    assert f"[{second_id}] Task 2 (open)" in list_res
 
 
 def test_update_todo(todo_tool: TodoListTool):
-    create_res = todo_tool.execute_action("todo_create", title="Initial Title")
-    todo_id = create_res["todo_id"]
+    create_res = todo_tool.execute_action("create", title="Initial Title")
+    todo_id = _created_todo_id(create_res)
 
-    update_res = todo_tool.execute_action("todo_update", todo_id=todo_id, updates={"title": "Updated Title", "status": "done"})
-    assert update_res["status_code"] == 200
+    update_res = todo_tool.execute_action("update", todo_id=todo_id, title="Updated Title")
+    assert "updated to: Updated Title" in update_res
 
-    get_res = todo_tool.execute_action("todo_get", todo_id=todo_id)
-    assert get_res["todo"]["title"] == "Updated Title"
-    assert get_res["todo"]["status"] == "done"
+    get_res = todo_tool.execute_action("get", todo_id=todo_id)
+    assert "Title: Updated Title" in get_res
+    assert "Status: open" in get_res
+
+    complete_res = todo_tool.execute_action("complete", todo_id=todo_id)
+    assert "marked as completed" in complete_res
+
+    get_res = todo_tool.execute_action("get", todo_id=todo_id)
+    assert "Title: Updated Title" in get_res
+    assert "Status: completed" in get_res
 
 
 def test_delete_todo(todo_tool: TodoListTool):
-    create_res = todo_tool.execute_action("todo_create", title="To Delete")
-    todo_id = create_res["todo_id"]
+    create_res = todo_tool.execute_action("create", title="To Delete")
+    todo_id = _created_todo_id(create_res)
 
-    delete_res = todo_tool.execute_action("todo_delete", todo_id=todo_id)
-    assert delete_res["status_code"] == 200
+    delete_res = todo_tool.execute_action("delete", todo_id=todo_id)
+    assert "deleted." in delete_res
 
-    get_res = todo_tool.execute_action("todo_get", todo_id=todo_id)
-    assert get_res["status_code"] == 404
+    get_res = todo_tool.execute_action("get", todo_id=todo_id)
+    assert f"Todo with ID {todo_id} not found." in get_res
 
 
 def test_isolation_and_default_tool_id(monkeypatch):
@@ -130,17 +154,16 @@ def test_isolation_and_default_tool_id(monkeypatch):
     tool1 = TodoListTool({"tool_id": "tool_1"}, user_id="u1")
     tool2 = TodoListTool({"tool_id": "tool_2"}, user_id="u1")
 
-    r1_create = tool1.execute_action("todo_create", title="from tool 1")
-    r2_create = tool2.execute_action("todo_create", title="from tool 2")
+    r1_create = tool1.execute_action("create", title="from tool 1")
+    r2_create = tool2.execute_action("create", title="from tool 2")
 
-    r1 = tool1.execute_action("todo_get", todo_id=r1_create["todo_id"])
-    r2 = tool2.execute_action("todo_get", todo_id=r2_create["todo_id"])
+    r1 = tool1.execute_action("get", todo_id=_created_todo_id(r1_create))
+    r2 = tool2.execute_action("get", todo_id=_created_todo_id(r2_create))
 
-    assert r1["status_code"] == 200
-    assert r1["todo"]["title"] == "from tool 1"
-
-    assert r2["status_code"] == 200
-    assert r2["todo"]["title"] == "from tool 2"
+    assert "Title: from tool 1" in r1
+    assert "Title: from tool 2" in r2
+    # Each tool keeps its own sequence, so both first todos share the same id
+    assert _created_todo_id(r1_create) == _created_todo_id(r2_create)
 
     # Same user, no tool_id → should default to same value
     t3 = TodoListTool({}, user_id="default_user")
@@ -149,8 +172,7 @@ def test_isolation_and_default_tool_id(monkeypatch):
     assert t3.tool_id == "default_default_user"
     assert t4.tool_id == "default_default_user"
 
-    create_res = t3.execute_action("todo_create", title="shared default")
-    r = t4.execute_action("todo_get", todo_id=create_res["todo_id"])
+    create_res = t3.execute_action("create", title="shared default")
+    r = t4.execute_action("get", todo_id=_created_todo_id(create_res))
 
-    assert r["status_code"] == 200
-    assert r["todo"]["title"] == "shared default"
+    assert "Title: shared default" in r
