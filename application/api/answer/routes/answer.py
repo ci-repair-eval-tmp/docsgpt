@@ -115,10 +115,16 @@ class AnswerResource(Resource, BaseAnswerResource):
                     error,
                     structured_info,
                 ) = stream_result
-            else:
+            elif len(stream_result) == 6:
                 conversation_id, response, sources, tool_calls, thought, error = (
                     stream_result
                 )
+                structured_info = None
+            else:
+                # Error responses from process_response_stream carry only the
+                # message at index 4; there is no conversation/answer payload.
+                conversation_id = response = sources = tool_calls = thought = None
+                error = stream_result[4]
                 structured_info = None
 
             if error:
