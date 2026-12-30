@@ -115,6 +115,10 @@ class AnswerResource(Resource, BaseAnswerResource):
                     error,
                     structured_info,
                 ) = stream_result
+            elif len(stream_result) == 5:
+                conversation_id = response = sources = tool_calls = thought = None
+                error = stream_result[4]
+                structured_info = None
             else:
                 conversation_id, response, sources, tool_calls, thought, error = (
                     stream_result
