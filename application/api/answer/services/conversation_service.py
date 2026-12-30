@@ -52,17 +52,22 @@ class ConversationService:
         sources: List[Dict[str, Any]],
         tool_calls: List[Dict[str, Any]],
         llm: Any,
-        model_id: str,
-        decoded_token: Dict[str, Any],
+        model_id: Optional[str] = None,
+        decoded_token: Optional[Dict[str, Any]] = None,
         index: Optional[int] = None,
         api_key: Optional[str] = None,
         agent_id: Optional[str] = None,
         is_shared_usage: bool = False,
         shared_token: Optional[str] = None,
         attachment_ids: Optional[List[str]] = None,
+        gpt_model: Optional[str] = None,
     ) -> str:
         """Save or update a conversation in the database"""
-        user_id = decoded_token.get("sub")
+        # ``gpt_model`` is the legacy name for the model identifier; map it to
+        # the standardized ``model_id`` for backwards compatibility.
+        if model_id is None:
+            model_id = gpt_model
+        user_id = (decoded_token or {}).get("sub")
         if not user_id:
             raise ValueError("User ID not found in token")
         current_time = datetime.now(timezone.utc)
