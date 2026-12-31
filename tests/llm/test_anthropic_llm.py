@@ -25,13 +25,18 @@ class _FakeAnthropic:
 
 @pytest.fixture(autouse=True)
 def patch_anthropic(monkeypatch):
+    # Import the application module before replacing sys.modules so that the
+    # module-level anthropic bindings can be redirected to the fake client.
+    import application.llm.anthropic as anthropic_module
+
     fake = types.ModuleType("anthropic")
     fake.Anthropic = _FakeAnthropic
     fake.HUMAN_PROMPT = "<HUMAN>"
     fake.AI_PROMPT = "<AI>"
-    sys.modules["anthropic"] = fake
-    yield
-    sys.modules.pop("anthropic", None)
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    monkeypatch.setattr(anthropic_module, "Anthropic", _FakeAnthropic)
+    monkeypatch.setattr(anthropic_module, "HUMAN_PROMPT", "<HUMAN>")
+    monkeypatch.setattr(anthropic_module, "AI_PROMPT", "<AI>")
 
 
 def test_anthropic_raw_gen_builds_prompt_and_returns_completion():
