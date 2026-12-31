@@ -41,18 +41,29 @@ class TodoListTool(Tool):
     # -----------------------------
     # Action implementations
     # -----------------------------
-    def execute_action(self, action_name: str, **kwargs: Any) -> str:
+    def execute_action(self, action_name: str, **kwargs: Any) -> Any:
         """Execute an action by name.
 
         Args:
             action_name: One of list, create, get, update, complete, delete.
+                The legacy ``todo_*`` aliases are also accepted and return
+                structured responses for API-style callers.
             **kwargs: Parameters for the action.
 
         Returns:
-            A human-readable string result.
+            A human-readable string result, or a structured response for the
+            legacy ``todo_*`` action aliases.
         """
         if not self.user_id:
+            if action_name.startswith("todo_"):
+                return {
+                    "status_code": 400,
+                    "error": "TodoListTool requires a valid user_id.",
+                }
             return "Error: TodoListTool requires a valid user_id."
+
+        if action_name.startswith("todo_"):
+            return self._execute_structured(action_name[len("todo_"):], **kwargs)
 
         if action_name == "list":
             return self._list()
@@ -166,6 +177,166 @@ class TodoListTool(Tool):
         return {}
 
     # -----------------------------
+    # Structured (legacy todo_*) responses
+    # -----------------------------
+    def _execute_structured(self, action_name: str, **kwargs: Any) -> Dict[str, Any]:
+        """Execute a legacy ``todo_*`` action and return a structured result."""
+        if action_name == "list":
+            return self._structured_list()
+
+        if action_name == "create":
+            return self._structured_create(
+                kwargs.get("title", ""),
+                kwargs.get("description", ""),
+            )
+
+        if action_name == "get":
+            return self._structured_get(kwargs.get("todo_id"))
+
+        if action_name == "update":
+            return self._structured_update(
+                kwargs.get("todo_id"),
+                kwargs.get("updates"),
+            )
+
+        if action_name == "complete":
+            return self._structured_complete(kwargs.get("todo_id"))
+
+        if action_name == "delete":
+            return self._structured_delete(kwargs.get("todo_id"))
+
+        return {
+            "status_code": 400,
+            "error": f"Unknown action: todo_{action_name}",
+        }
+
+    def _serialize_todo(self, doc: Dict[str, Any]) -> Dict[str, Any]:
+        """Return a copy of a todo document without MongoDB metadata."""
+        return {key: value for key, value in doc.items() if key != "_id"}
+
+    def _structured_list(self) -> Dict[str, Any]:
+        cursor = self.collection.find({"user_id": self.user_id, "tool_id": self.tool_id})
+        todos = list(cursor)
+        return {
+            "status_code": 200,
+            "todos": [self._serialize_todo(todo) for todo in todos],
+        }
+
+    def _structured_create(self, title: str, description: str = "") -> Dict[str, Any]:
+        title = (title or "").strip()
+        if not title:
+            return {"status_code": 400, "error": "Title is required."}
+
+        now = datetime.now()
+        todo_id = self._get_next_todo_id()
+        description = (description or "").strip()
+        doc = {
+            "todo_id": todo_id,
+            "user_id": self.user_id,
+            "tool_id": self.tool_id,
+            "title": title,
+            "description": description,
+            "status": "open",
+            "created_at": now,
+            "updated_at": now,
+        }
+        self.collection.insert_one(doc)
+        return {
+            "status_code": 201,
+            "todo_id": todo_id,
+            "todo": self._serialize_todo(doc),
+        }
+
+    def _structured_get(self, todo_id: Optional[Any]) -> Dict[str, Any]:
+        parsed_todo_id = self._coerce_todo_id(todo_id)
+        if parsed_todo_id is None:
+            return {
+                "status_code": 400,
+                "error": "todo_id must be a positive integer.",
+            }
+
+        doc = self.collection.find_one({
+            "user_id": self.user_id,
+            "tool_id": self.tool_id,
+            "todo_id": parsed_todo_id,
+        })
+        if not doc:
+            return {
+                "status_code": 404,
+                "error": f"Todo with ID {parsed_todo_id} not found.",
+            }
+
+        return {"status_code": 200, "todo": self._serialize_todo(doc)}
+
+    def _structured_update(
+        self,
+        todo_id: Optional[Any],
+        updates: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        parsed_todo_id = self._coerce_todo_id(todo_id)
+        if parsed_todo_id is None:
+            return {
+                "status_code": 400,
+                "error": "todo_id must be a positive integer.",
+            }
+
+        if not isinstance(updates, dict) or not updates:
+            return {"status_code": 400, "error": "updates must be a non-empty object."}
+
+        protected_fields = {"_id", "todo_id", "user_id", "tool_id", "created_at"}
+        update_fields = {
+            key: value for key, value in updates.items() if key not in protected_fields
+        }
+        if not update_fields:
+            return {"status_code": 400, "error": "No valid fields to update."}
+
+        update_fields["updated_at"] = datetime.now()
+        result = self.collection.update_one(
+            {
+                "user_id": self.user_id,
+                "tool_id": self.tool_id,
+                "todo_id": parsed_todo_id,
+            },
+            {"$set": update_fields},
+        )
+        if result.matched_count == 0:
+            return {
+                "status_code": 404,
+                "error": f"Todo with ID {parsed_todo_id} not found.",
+            }
+
+        doc = self.collection.find_one({
+            "user_id": self.user_id,
+            "tool_id": self.tool_id,
+            "todo_id": parsed_todo_id,
+        })
+        return {"status_code": 200, "todo": self._serialize_todo(doc)}
+
+    def _structured_complete(self, todo_id: Optional[Any]) -> Dict[str, Any]:
+        return self._structured_update(todo_id, {"status": "completed"})
+
+    def _structured_delete(self, todo_id: Optional[Any]) -> Dict[str, Any]:
+        parsed_todo_id = self._coerce_todo_id(todo_id)
+        if parsed_todo_id is None:
+            return {
+                "status_code": 400,
+                "error": "todo_id must be a positive integer.",
+            }
+
+        result = self.collection.delete_one({
+            "user_id": self.user_id,
+            "tool_id": self.tool_id,
+            "todo_id": parsed_todo_id,
+        })
+        if result.deleted_count == 0:
+            return {
+                "status_code": 404,
+                "error": f"Todo with ID {parsed_todo_id} not found.",
+            }
+
+        return {"status_code": 200, "todo_id": parsed_todo_id}
+
+    # -----------------------------
     # Internal helpers
     # -----------------------------
     def _coerce_todo_id(self, value: Optional[Any]) -> Optional[int]:
@@ -192,8 +363,7 @@ class TodoListTool(Tool):
         """
         # Find all todos for this user/tool and get their IDs
         todos = list(self.collection.find(
-            {"user_id": self.user_id, "tool_id": self.tool_id},
-            {"todo_id": 1}
+            {"user_id": self.user_id, "tool_id": self.tool_id}
         ))
 
         # Find the maximum todo_id
